@@ -81,3 +81,11 @@
 - **Verdict:** TODO(dev)
 - **Why:** TODO(dev)
 - **Outcome / files touched:** `pom.xml`, `mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties`, `PolicyOverviewBffApplication.java`, 7 × `package-info.java`, `application.yml`, `.gitignore`, `.env.example`, `PolicyOverviewBffApplicationIT.java`
+
+### [Phase 2] OpenAPI contract and code generation
+> Draft by Claude: Verdict and Why are for the developer to write.
+- **Prompt:** `prompts/02-openapi.md`
+- **What Claude proposed:** Wrote the OpenAPI 3.0.3 spec (4 operations, reusable parameters/responses, 4 enums, RFC 7807 `Problem` with `correlationId`, 404 only on get-by-id, `policyIds` as a List without `uniqueItems`, `flaggedCount` in the summary), validated it and stopped for review before generating. Offered three ways to resolve the generated-vs-domain name clash and recommended `modelNameSuffix=Dto` (developer chose it). Turned off generated support files and set the generator's new JSON-annotation options explicitly so upgrades can't silently change output. Found that springdoc 2.8.17 only serves Swagger UI while its code-derived `/v3/api-docs` is enabled, so disabling it broke the UI; reported it with three options instead of silently re-enabling (developer chose keeping api-docs on, with Swagger UI pointed at the static YAML and an IT asserting that).
+- **Verdict:** TODO(dev)
+- **Why:** TODO(dev)
+- **Outcome / files touched:** `src/main/resources/openapi/policies-api.yaml`, `pom.xml`, `OpenApiDocsConfig.java`, `application.yml`, `PolicyOverviewBffApplicationIT.java`

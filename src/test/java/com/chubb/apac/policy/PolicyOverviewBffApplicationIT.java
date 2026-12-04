@@ -22,4 +22,27 @@ class PolicyOverviewBffApplicationIT {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).contains("\"status\":\"UP\"");
     }
+
+    @Test
+    void should_serveStaticOpenApiContract() {
+        ResponseEntity<String> response = restTemplate.getForEntity("/openapi/policies-api.yaml", String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).contains("openapi: 3.0.3", "/api/v1/policies/summary");
+    }
+
+    @Test
+    void should_serveSwaggerUi() {
+        ResponseEntity<String> response = restTemplate.getForEntity("/swagger-ui/index.html", String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void should_pointSwaggerUiAtStaticContract() {
+        ResponseEntity<String> response = restTemplate.getForEntity("/v3/api-docs/swagger-config", String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).contains("\"url\":\"/openapi/policies-api.yaml\"");
+    }
 }

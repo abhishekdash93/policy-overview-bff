@@ -23,3 +23,10 @@ management:
     health:
       probes:
         enabled: true
+
+# Swagger UI renders the static contract (the source of truth).
+# springdoc's code-derived /v3/api-docs must stay enabled: in springdoc 2.8 Swagger UI is only
+# auto-configured when api-docs is on. The UI never loads it; it loads the static file below.
+springdoc:
+  swagger-ui:
+    url: /openapi/policies-api.yaml
