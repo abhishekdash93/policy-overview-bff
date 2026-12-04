@@ -1,0 +1,10 @@
+# 03 — Database, migrations, seed
+
+- Add the `db` service to docker-compose.yml: `mcr.microsoft.com/mssql/server:2022-latest`, ACCEPT_EULA, SA password from `.env`, and a healthcheck using sqlcmd. Add an init step that creates the database `policydb` if it doesn't exist.
+- Liquibase: `src/main/resources/db/changelog/db.changelog-master.yaml` that `include`s files from `changes/`. Every file is **formatted SQL** (`--liquibase formatted sql`), with `--changeset <author>:<id>` and a `--rollback` block.
+- `changes/001-create-policy-table.sql`: table `policy` with the 14 business fields plus a technical `version BIGINT NOT NULL DEFAULT 0` for optimistic locking (D16) (snake_case columns, UNIQUEIDENTIFIER id, DECIMAL(15,2) premium, VARCHAR enum columns with CHECK constraints for status, line_of_business, region and currency (D15), premium range and expiry_date > effective_date). Indexes: unique(policy_number), status, line_of_business, region, effective_date, expiry_date, flagged_for_review.
+- Seed: write a small, deterministic generator (fixed random seed) and commit both the generator (under `tools/seed/`) and its output as `changes/002-seed-policies.sql` with `context:seed` and a rollback that deletes the seeded rows, with 240 rows. Requirements: every status, LoB, all 8 regions and all 6 currencies present; currency follows A6 exactly (SG→SGD, HK→HKD, AU→AUD, JP→JPY, TH→THB, MY/ID/PH→USD, and ~10% of the others in USD); status consistent with dates (EXPIRED has expiry in the past, ACTIVE covers today, PENDING starts in the future); realistic APAC names and underwriters; effective dates spread over the last 3 years; expiry = effective + 1 year (some ending within the next 30 days); premiums log-distributed between 1,000 and 5,000,000; ~5% already flagged.
+
+- Enable Liquibase in application.yml with `spring.liquibase.contexts: ${LIQUIBASE_CONTEXTS:seed}`.
+
+Show me the DATABASECHANGELOG rows and the distribution query results (counts per status/LoB/region) after running.

@@ -1,0 +1,11 @@
+# 04 — Domain, service, persistence
+
+Respect the layer rules in CLAUDE.md strictly. Before writing code, list the classes you will create per package and wait for my OK.
+
+Domain (plain Java, no framework imports): Policy (record), PolicyStatus (owns the transition rules from A9: `canTransitionTo(target)`), LineOfBusiness, Region, Currency, PolicySearchCriteria, PageRequest/PageResult, PolicySummary, PolicyNotFoundException, FlagResult (flaggedIds, alreadyFlaggedIds, notFoundIds), port PolicyRepository (search, findById, findExistingIds, flagIfNotFlagged(ids) → the IDs actually updated, summary queries).
+
+Infrastructure/persistence: PolicyEntity (JPA, `@Version` on `version`), SpringDataPolicyRepository (+ JpaSpecificationExecutor), PolicySpecifications (one static method per filter, combined), PolicyPersistenceAdapter implementing the port, and a **hand-written** entity↔domain mapper (D14). `flagIfNotFlagged` is ONE conditional `@Modifying` UPDATE (`… SET flagged_for_review = true, version = version + 1, updated_at = :now WHERE id IN :ids AND flagged_for_review = false`), and it identifies the newly flagged IDs safely (e.g. select the not-yet-flagged IDs first, under the same transaction, with the UPDATE as the guard). Explain your approach before coding it. Summary queries use GROUP BY projections. Never call findAll().
+
+Service: PolicyQueryService, PolicyFlaggingService (@Transactional; classify IDs into flagged / alreadyFlagged / notFound per A2), PolicySummaryService (uses a java.time.Clock bean so "expiring soon" is testable).
+
+Include unit tests for the three services with Mockito, plus a plain unit test for the PolicyStatus transition table. Do not touch the api package yet.
