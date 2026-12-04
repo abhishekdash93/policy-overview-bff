@@ -1,0 +1,583 @@
+openapi: 3.0.3
+info:
+  title: Policy Overview BFF API
+  version: 1.0.0
+  description: |
+    Backend-for-Frontend for the APAC **Policy Overview Dashboard**. It aggregates, transforms
+    and serves insurance policy data to the front end.
+
+    This document is the **single source of truth** for the HTTP contract: server interfaces are
+    generated from it. Domain events (Kafka) are documented separately in `docs/EVENTS.md`.
+
+    **Errors.** Every error response is an RFC 7807 problem (`application/problem+json`) with a
+    `correlationId` that matches the `X-Correlation-Id` response header.
+servers:
+  - url: http://localhost:8080
+    description: Local development
+tags:
+  - name: Policies
+    description: Search, inspect, flag and summarise insurance policies.
+
+paths:
+  /api/v1/policies:
+    get:
+      tags: [Policies]
+      operationId: listPolicies
+      summary: List policies with filtering, free-text search, sorting and pagination
+      description: |
+        Returns one page of policies. All filters are optional and combined with AND;
+        multiple values of the same filter are combined with OR
+        (`?status=ACTIVE&status=PENDING` returns policies that are ACTIVE or PENDING).
+        An empty result is a `200` with an empty `content` array, never a `404`.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/StatusFilter'
+        - $ref: '#/components/parameters/LineOfBusinessFilter'
+        - $ref: '#/components/parameters/RegionFilter'
+        - $ref: '#/components/parameters/EffectiveDateFrom'
+        - $ref: '#/components/parameters/EffectiveDateTo'
+        - $ref: '#/components/parameters/Query'
+      responses:
+        '200':
+          description: A page of policies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/policies/summary:
+    get:
+      tags: [Policies]
+      operationId: getPolicySummary
+      summary: Aggregated statistics for the dashboard
+      description: |
+        Counts by status, premium totals by line of business (grouped per currency, no FX
+        conversion), the number of ACTIVE policies expiring within `expiringWithinDays` days,
+        and the number of policies flagged for review.
+        The response may be served from a short-lived cache; `generatedAt` says when it was computed.
+      parameters:
+        - $ref: '#/components/parameters/ExpiringWithinDays'
+      responses:
+        '200':
+          description: Dashboard summary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicySummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/policies/flag:
+    patch:
+      tags: [Policies]
+      operationId: flagPolicies
+      summary: Bulk-flag policies for review
+      description: |
+        Flags up to 100 policies for review. The operation is **idempotent** and
+        **partial-success**: the response always has status `200` and sorts every requested ID
+        into exactly one of three lists:
+
+        - `flaggedIds`: newly flagged by this request (an event is published for each one)
+        - `alreadyFlaggedIds`: already flagged; nothing changed
+        - `notFoundIds`: no policy with this ID
+
+        Duplicate IDs in the request are rejected with `400`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FlagPoliciesRequest'
+            example:
+              policyIds:
+                - 3f2c1a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c
+                - 7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d
+                - 00000000-0000-4000-8000-000000000000
+              reason: Premium unusually high for line of business
+      responses:
+        '200':
+          description: Outcome per requested ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlagPoliciesResponse'
+              example:
+                flaggedIds: [3f2c1a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c]
+                alreadyFlaggedIds: [7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d]
+                notFoundIds: [00000000-0000-4000-8000-000000000000]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/policies/{id}:
+    get:
+      tags: [Policies]
+      operationId: getPolicyById
+      summary: Get a single policy
+      parameters:
+        - $ref: '#/components/parameters/PolicyId'
+      responses:
+        '200':
+          description: The policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Zero-based page index.
+      required: false
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      description: Page size (maximum 100).
+      required: false
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+        default: 20
+    Sort:
+      name: sort
+      in: query
+      description: |
+        Sort order as `field,direction`. Allowed fields: `policyNumber`, `policyholderName`,
+        `premiumAmount`, `effectiveDate`, `expiryDate`, `status`. Direction is `asc` or `desc`.
+        Any other field is rejected with `400`.
+      required: false
+      schema:
+        type: string
+        pattern: '^[a-zA-Z]+,(asc|desc)$'
+        default: effectiveDate,desc
+      example: premiumAmount,desc
+    StatusFilter:
+      name: status
+      in: query
+      description: Filter by one or more statuses (repeat the parameter).
+      required: false
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          $ref: '#/components/schemas/PolicyStatus'
+    LineOfBusinessFilter:
+      name: lineOfBusiness
+      in: query
+      description: Filter by one or more lines of business (repeat the parameter).
+      required: false
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          $ref: '#/components/schemas/LineOfBusiness'
+    RegionFilter:
+      name: region
+      in: query
+      description: Filter by one or more regions (repeat the parameter).
+      required: false
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          $ref: '#/components/schemas/Region'
+    EffectiveDateFrom:
+      name: effectiveDateFrom
+      in: query
+      description: Earliest effective date, inclusive. Must not be after `effectiveDateTo` (otherwise `400`).
+      required: false
+      schema:
+        type: string
+        format: date
+      example: '2025-01-01'
+    EffectiveDateTo:
+      name: effectiveDateTo
+      in: query
+      description: Latest effective date, inclusive.
+      required: false
+      schema:
+        type: string
+        format: date
+      example: '2025-12-31'
+    Query:
+      name: q
+      in: query
+      description: Case-insensitive "contains" search across `policyNumber`, `policyholderName` and `underwriter`.
+      required: false
+      schema:
+        type: string
+        minLength: 2
+        maxLength: 100
+      example: tan
+    ExpiringWithinDays:
+      name: expiringWithinDays
+      in: query
+      description: Window, in days from today, for counting ACTIVE policies that expire soon.
+      required: false
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 365
+        default: 30
+    PolicyId:
+      name: id
+      in: path
+      description: Policy ID.
+      required: true
+      schema:
+        type: string
+        format: uuid
+      example: 3f2c1a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c
+
+  responses:
+    BadRequest:
+      description: The request is invalid (parameter, body or sort field).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: "Unsupported sort field 'createdBy'. Allowed: policyNumber, policyholderName, premiumAmount, effectiveDate, expiryDate, status"
+            instance: /api/v1/policies
+            correlationId: 6c1f0e2a-4b3d-4e5f-8a9b-0c1d2e3f4a5b
+    NotFound:
+      description: No policy exists with the given ID.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            detail: Policy 3f2c1a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c was not found
+            instance: /api/v1/policies/3f2c1a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c
+            correlationId: 6c1f0e2a-4b3d-4e5f-8a9b-0c1d2e3f4a5b
+    InternalError:
+      description: Unexpected server error. No internal details are exposed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Internal Server Error
+            status: 500
+            detail: An unexpected error occurred. Quote the correlationId when reporting it.
+            instance: /api/v1/policies/summary
+            correlationId: 6c1f0e2a-4b3d-4e5f-8a9b-0c1d2e3f4a5b
+
+  schemas:
+    PolicyStatus:
+      type: string
+      enum: [ACTIVE, EXPIRED, PENDING, CANCELLED]
+    LineOfBusiness:
+      type: string
+      description: '`A_AND_H` is Accident & Health.'
+      enum: [PROPERTY, CASUALTY, A_AND_H, MARINE]
+    Region:
+      type: string
+      enum: [SINGAPORE, HONG_KONG, AUSTRALIA, JAPAN, THAILAND, MALAYSIA, INDONESIA, PHILIPPINES]
+    Currency:
+      type: string
+      description: ISO 4217 currency code.
+      enum: [USD, SGD, HKD, AUD, JPY, THB]
+
+    Policy:
+      type: object
+      required:
+        - id
+        - policyNumber
+        - policyholderName
+        - lineOfBusiness
+        - status
+        - premiumAmount
+        - currency
+        - effectiveDate
+        - expiryDate
+        - region
+        - underwriter
+        - flaggedForReview
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        policyNumber:
+          type: string
+          pattern: '^POL-\d{6}$'
+        policyholderName:
+          type: string
+        lineOfBusiness:
+          $ref: '#/components/schemas/LineOfBusiness'
+        status:
+          $ref: '#/components/schemas/PolicyStatus'
+        premiumAmount:
+          type: number
+          description: Annual premium in `currency`.
+          minimum: 1000
+          maximum: 5000000
+        currency:
+          $ref: '#/components/schemas/Currency'
+        effectiveDate:
+          type: string
+          format: date
+        expiryDate:
+          type: string
+          format: date
+        region:
+          $ref: '#/components/schemas/Region'
+        underwriter:
+          type: string
+        flaggedForReview:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      example:
+        id: 3f2c1a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c
+        policyNumber: POL-104237
+        policyholderName: Tan Wei Ming
+        lineOfBusiness: PROPERTY
+        status: ACTIVE
+        premiumAmount: 48250.00
+        currency: SGD
+        effectiveDate: '2026-03-01'
+        expiryDate: '2027-03-01'
+        region: SINGAPORE
+        underwriter: Priya Raman
+        flaggedForReview: false
+        createdAt: '2026-02-20T03:15:42Z'
+        updatedAt: '2026-02-20T03:15:42Z'
+
+    PolicyPage:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Policy'
+        page:
+          type: integer
+          format: int32
+          description: Zero-based index of this page.
+        size:
+          type: integer
+          format: int32
+          description: Requested page size.
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+      example:
+        content:
+          - id: 3f2c1a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c
+            policyNumber: POL-104237
+            policyholderName: Tan Wei Ming
+            lineOfBusiness: PROPERTY
+            status: ACTIVE
+            premiumAmount: 48250.00
+            currency: SGD
+            effectiveDate: '2026-03-01'
+            expiryDate: '2027-03-01'
+            region: SINGAPORE
+            underwriter: Priya Raman
+            flaggedForReview: false
+            createdAt: '2026-02-20T03:15:42Z'
+            updatedAt: '2026-02-20T03:15:42Z'
+          - id: 7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d
+            policyNumber: POL-208511
+            policyholderName: Siriporn Chaiyaporn
+            lineOfBusiness: MARINE
+            status: ACTIVE
+            premiumAmount: 1275000.00
+            currency: USD
+            effectiveDate: '2026-01-15'
+            expiryDate: '2027-01-15'
+            region: THAILAND
+            underwriter: Kenji Watanabe
+            flaggedForReview: true
+            createdAt: '2026-01-10T08:02:11Z'
+            updatedAt: '2026-06-02T11:47:30Z'
+        page: 0
+        size: 20
+        totalElements: 2
+        totalPages: 1
+
+    FlagPoliciesRequest:
+      type: object
+      required: [policyIds]
+      properties:
+        policyIds:
+          type: array
+          description: |
+            1–100 policy IDs. Must not contain duplicates (`400`). Deliberately not declared with
+            `uniqueItems`: that would generate a `Set` and silently drop duplicates instead of rejecting them.
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+        reason:
+          type: string
+          description: Optional reason, carried into the published event.
+          maxLength: 500
+
+    FlagPoliciesResponse:
+      type: object
+      required: [flaggedIds, alreadyFlaggedIds, notFoundIds]
+      properties:
+        flaggedIds:
+          type: array
+          description: Newly flagged by this request.
+          items:
+            type: string
+            format: uuid
+        alreadyFlaggedIds:
+          type: array
+          description: Already flagged before this request; unchanged.
+          items:
+            type: string
+            format: uuid
+        notFoundIds:
+          type: array
+          description: No policy exists with these IDs.
+          items:
+            type: string
+            format: uuid
+
+    PolicySummary:
+      type: object
+      required: [countsByStatus, premiumByLineOfBusiness, expiringSoon, flaggedCount, generatedAt]
+      properties:
+        countsByStatus:
+          type: array
+          description: One entry per status, including statuses with a count of 0.
+          items:
+            $ref: '#/components/schemas/StatusCount'
+        premiumByLineOfBusiness:
+          type: array
+          description: Total premium per line of business **and currency** (no FX conversion).
+          items:
+            $ref: '#/components/schemas/PremiumTotal'
+        expiringSoon:
+          $ref: '#/components/schemas/ExpiringSoon'
+        flaggedCount:
+          type: integer
+          format: int64
+          description: Number of policies currently flagged for review.
+        generatedAt:
+          type: string
+          format: date-time
+          description: When this summary was computed (it may be served from cache).
+      example:
+        countsByStatus:
+          - { status: ACTIVE, count: 132 }
+          - { status: EXPIRED, count: 58 }
+          - { status: PENDING, count: 31 }
+          - { status: CANCELLED, count: 19 }
+        premiumByLineOfBusiness:
+          - { lineOfBusiness: PROPERTY, currency: SGD, total: 3184520.00 }
+          - { lineOfBusiness: PROPERTY, currency: USD, total: 9420310.50 }
+          - { lineOfBusiness: MARINE, currency: USD, total: 18750000.00 }
+          - { lineOfBusiness: A_AND_H, currency: JPY, total: 41250000.00 }
+        expiringSoon:
+          withinDays: 30
+          count: 14
+        flaggedCount: 12
+        generatedAt: '2026-12-04T09:30:00Z'
+
+    StatusCount:
+      type: object
+      required: [status, count]
+      properties:
+        status:
+          $ref: '#/components/schemas/PolicyStatus'
+        count:
+          type: integer
+          format: int64
+
+    PremiumTotal:
+      type: object
+      required: [lineOfBusiness, currency, total]
+      properties:
+        lineOfBusiness:
+          $ref: '#/components/schemas/LineOfBusiness'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        total:
+          type: number
+
+    ExpiringSoon:
+      type: object
+      required: [withinDays, count]
+      properties:
+        withinDays:
+          type: integer
+          format: int32
+        count:
+          type: integer
+          format: int64
+          description: ACTIVE policies whose expiry date is between today and today + `withinDays`.
+
+    Problem:
+      type: object
+      description: RFC 7807 problem details, extended with `correlationId`.
+      required: [type, title, status, correlationId]
+      properties:
+        type:
+          type: string
+          format: uri
+          description: Problem type URI (`about:blank` when no specific type applies).
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+          description: Request path that produced the problem.
+        correlationId:
+          type: string
+          description: Same value as the `X-Correlation-Id` response header.
