@@ -32,7 +32,7 @@
 - Spring Boot 3.5.x Maven project, Java 25, package `com.chubb.apac.policy`, empty `api/service/domain/infrastructure` packages, `.gitignore`, `.env.example`, Maven wrapper.
 - **Toolchain spike first:** a throwaway one-path OpenAPI spec run through `openapi-generator`, plus JaCoCo on a dummy test, on Java 25, with every plugin version pinned. Remove the spike once it passes. This de-risks Java 25 + Windows before real work.
 - Pre-pull the SQL Server and Kafka images.
-- **Done when:** the spike passed (and was removed), `./mvnw verify` passes, and `/actuator/health` is UP.
+- **Done when:** the spike passed (and was removed) and `./mvnw verify` passes. (Actuator health requires a datasource, which isn't added until phase 3; relax to "application starts and compilation succeeds".)
 
 ### Phase 2: OpenAPI contract
 - `src/main/resources/openapi/policies-api.yaml`: four paths, schemas (`Policy`, `PolicyPage`, `FlagPoliciesRequest`, `FlagPoliciesResponse`, `PolicySummary`, `StatusCount`, `PremiumTotal`, `Problem`), enums (`PolicyStatus`, `LineOfBusiness`, `Region`, `Currency`), multi-value filters (D18), default sort `effectiveDate,desc` (D9), parameter validation (min/max, formats, `uniqueItems`), 400/404/500 responses, and examples.
@@ -84,7 +84,7 @@
 ### Phase 9: Kafka
 - Topic `policy.flagged-for-review.v1`: a producer publishes **one event per newly flagged policy** (not for `alreadyFlaggedIds`), keyed by `policyId`, after the DB commit (`@TransactionalEventListener(AFTER_COMMIT)`).
 - Topic `policy.status-changed.v1`: a consumer applies status changes according to the **transition table and error rules in A9** (invalid transition, unknown policy or malformed payload → non-retryable → DLT; transient errors and optimistic-lock conflicts → 3 retries with backoff → DLT; same status → no-op).
-- Event envelope: `eventId` (UUID), `eventType`, `occurredAt`, `schemaVersion`, `payload`. Documented in `docs/EVENTS.md`.
+- Event envelope: `eventId` (UUID), `eventType`, `occurredAt`, `schemaVersion`, `correlationId`, `payload`. Documented in `docs/EVENTS.md`.
 - **Idempotency:** a `processed_event` table (Liquibase `changes/003-create-processed-event.sql`) (eventId PK) is checked and inserted in the same transaction as the update. Duplicates are skipped and logged.
 - Testcontainers Kafka ITs (singleton container): newly flagged → events, already flagged → none; duplicate event → applied once; invalid transition → DLT; bad payload → DLT.
 - **Demo hooks:** a Kafka UI container under compose profile `tools` (port 8081), plus copy-paste `docker compose exec kafka …` commands in `docs/DEMO.md` to watch flagged events and to send (and re-send) a status-change event.

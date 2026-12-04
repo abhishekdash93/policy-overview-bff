@@ -36,7 +36,7 @@
 | `GET` | `/api/v1/policies` | List with pagination, sorting, filtering and free-text search |
 | `GET` | `/api/v1/policies/{id}` | Get a single policy by ID |
 | `PATCH` | `/api/v1/policies/flag` | Bulk-flag policies for review (body: array of policy IDs) |
-| `GET` | `/api/v1/policies/summary` | Counts by status, premium by line of business, policies expiring soon |
+| `GET` | `/api/v1/policies/summary` | Counts by status, premium by line of business, policies expiring soon, flagged count |
 
 ### List endpoint parameters
 

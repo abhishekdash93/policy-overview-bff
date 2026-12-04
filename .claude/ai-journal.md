@@ -65,3 +65,11 @@
   - ✅ Region enum: accepted, and applied to Currency too (D15). ✅ Hand-written mappers (D14), singleton containers (D12), toolchain spike (phase 1).
   - ❌ Dropped `reason`: kept it as optional; it's useful context in the event.
 - **Outcome / files touched:** `NOTES.md` (D9–D18, A1–A9, Phase 0 review table), `CLAUDE.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/EVENTS.md`, `docs/DEMO.md`, `prompts/01–10`
+
+### [Phase 0] Consistency re-check after decisions
+> Draft by Claude: Verdict and Why are for the developer to write.
+- **Prompt:** `prompts/00a-apply-decisions.md`
+- **What Claude proposed:** Found no contradictions within D14–D18 / A1–A9, but flagged five conflicts with the plan and prompts: (1) evicting the summary after a flag changes nothing visible, since the summary has no flag-dependent field; (2) prompt 02 asked for 404 on every operation, against A3; (3) `uniqueItems: true` generates a `Set`, so duplicate IDs are silently dropped instead of returning a 400 (A2); (4) the phase 1 health check can't be UP with data-jpa and no DB; (5) minor: `correlationId` missing from the plan's envelope, "same status twice" wording in prompt 09, prompt 05's actuator exposure.
+- **Verdict:** TODO(dev)
+- **Why:** TODO(dev)
+- **Outcome / files touched:** `NOTES.md` (D10, D19, A2), `docs/REQUIREMENTS.md`, `docs/IMPLEMENTATION_PLAN.md`, `prompts/01`, `02`, `04`, `05`, `08`, `09`

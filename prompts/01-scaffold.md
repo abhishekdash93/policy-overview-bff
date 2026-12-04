@@ -19,4 +19,4 @@ If anything fails on Java 25, show the error and propose a fix. Never lower the 
 
 - The repo is already initialised and connected to my GitHub `origin` (don't touch the remote). `.gitignore` must cover target/, .idea/, *.iml, .env, and also .DS_Store.
 
-Don't add a database connection test yet. Stop after `./mvnw -q verify` passes and list the files you created.
+Don't add a database connection test yet. Exclude datasource auto-configuration for now (`@SpringBootApplication(exclude = DataSourceAutoConfiguration.class)`) so actuator health works without a DB; phase 3 removes the exclusion when the DB is ready. Stop after `./mvnw -q verify` passes and list the files you created.

@@ -6,6 +6,6 @@ Domain (plain Java, no framework imports): Policy (record), PolicyStatus (owns t
 
 Infrastructure/persistence: PolicyEntity (JPA, `@Version` on `version`), SpringDataPolicyRepository (+ JpaSpecificationExecutor), PolicySpecifications (one static method per filter, combined), PolicyPersistenceAdapter implementing the port, and a **hand-written** entity↔domain mapper (D14). `flagIfNotFlagged` is ONE conditional `@Modifying` UPDATE (`… SET flagged_for_review = true, version = version + 1, updated_at = :now WHERE id IN :ids AND flagged_for_review = false`), and it identifies the newly flagged IDs safely (e.g. select the not-yet-flagged IDs first, under the same transaction, with the UPDATE as the guard). Explain your approach before coding it. Summary queries use GROUP BY projections. Never call findAll().
 
-Service: PolicyQueryService, PolicyFlaggingService (@Transactional; classify IDs into flagged / alreadyFlagged / notFound per A2), PolicySummaryService (uses a java.time.Clock bean so "expiring soon" is testable).
+Service: PolicyQueryService, PolicyFlaggingService (@Transactional; **reject duplicate IDs with a 400** before processing — the OpenAPI list is a `List`, not a `Set`, so duplicates aren't silently dropped; classify remaining IDs into flagged / alreadyFlagged / notFound per A2), PolicySummaryService (uses a java.time.Clock bean so "expiring soon" is testable; includes `flaggedCount` per D19).
 
 Include unit tests for the three services with Mockito, plus a plain unit test for the PolicyStatus transition table. Do not touch the api package yet.
