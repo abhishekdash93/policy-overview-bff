@@ -1,0 +1,25 @@
+# All values come from environment variables; the defaults are safe for local development only.
+# See .env.example for the full list.
+spring:
+  application:
+    name: policy-overview-bff
+  # Used from phase 3 (SQL Server). Datasource auto-configuration is excluded until then.
+  datasource:
+    url: ${DB_URL:jdbc:sqlserver://localhost:1433;databaseName=policydb;encrypt=true;trustServerCertificate=true}
+    username: ${DB_USERNAME:sa}
+    password: ${DB_PASSWORD:}
+  liquibase:
+    enabled: false # phase 3 enables it
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true

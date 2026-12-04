@@ -73,3 +73,11 @@
 - **Verdict:** TODO(dev)
 - **Why:** TODO(dev)
 - **Outcome / files touched:** `NOTES.md` (D10, D19, A2), `docs/REQUIREMENTS.md`, `docs/IMPLEMENTATION_PLAN.md`, `prompts/01`, `02`, `04`, `05`, `08`, `09`
+
+### [Phase 1] Java 25 toolchain spike and scaffold
+> Draft by Claude: Verdict and Why are for the developer to write.
+- **Prompt:** `prompts/01-scaffold.md`
+- **What Claude proposed:** Ran a throwaway spike first (openapi-generator 7.28.0, JaCoCo 0.8.16, Surefire/Failsafe 3.5.6 on JDK 25.0.4): all green, class files at version 69, no plugin needed a workaround. Scaffolded on Spring Boot 3.5.16 with every plugin pinned; pinned logstash-logback-encoder to 8.1 because 9.x requires Jackson 3 (Boot 3.5 ships Jackson 2); generated a script-only Maven wrapper with a pinned SHA-256; excluded `DataSourceAutoConfiguration` until phase 3; added a smoke IT proving `/actuator/health` is UP without a DB; noted that the Mockito dynamic-agent warning on JDK 25 will be fixed in phase 6. Also flagged that phase 1 step 2 hadn't been run before phase 2 and asked whether to scaffold first.
+- **Verdict:** TODO(dev)
+- **Why:** TODO(dev)
+- **Outcome / files touched:** `pom.xml`, `mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties`, `PolicyOverviewBffApplication.java`, 7 × `package-info.java`, `application.yml`, `.gitignore`, `.env.example`, `PolicyOverviewBffApplicationIT.java`
